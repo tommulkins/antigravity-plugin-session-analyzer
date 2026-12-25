@@ -23,3 +23,9 @@ Or run everything together:
 ```bash
 pnpm verify
 ```
+
+## Changelog & Release Hygiene
+
+- For every user-facing feature, behavior change, or bug fix, add a concise bullet under `## [Unreleased]` (`Added`, `Changed`, `Fixed`, or `Removed`) in `CHANGELOG.md` before committing.
+- Skip `CHANGELOG.md` entries for purely internal refactors or typo-only edits that have no user-visible effect.
+- When cutting a release tag (`vX.Y.Z`), move `## [Unreleased]` items under `## [X.Y.Z] - YYYY-MM-DD`, update the comparison links at the bottom of `CHANGELOG.md`, and bump `"version"` in both `package.json` and `plugin.json` in the same commit.
