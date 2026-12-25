@@ -1,0 +1,25 @@
+# AGENTS.md
+
+## Hard Boundaries
+
+- **Read-only on Antigravity & workspace repos:** Open `conversation_summaries.db` with `{ readOnly: true }`. Never write to `~/.gemini/antigravity/` or any user workspace directory. Only `${PLUGIN_DATA}/index.sqlite` is writable.
+- **No fabricated pricing:** Never add estimated USD pricing tables or dollar metrics; report exact ground-truth token, cache, friction, and verification metrics only.
+- **No unmasked secrets:** Every step detail and Ask AI prompt must pass through `src/server/redactor.ts` before leaving the server.
+- **Supply-chain gates before any package install:** Run `pkg-age-gate pnpm add ...` followed by `sfw pnpm add ...` (and `osv-gate .` when installed). Commit `pnpm-lock.yaml` with every `package.json` change.
+
+## Verification Commands
+
+Run before every commit:
+
+```bash
+pnpm lint         # biome check .
+pnpm typecheck    # tsc --noEmit
+pnpm test         # vitest run (unit + fast-check property laws + live acceptance)
+pnpm build        # dist/server.mjs + single-file dist/index.html
+```
+
+Or run everything together:
+
+```bash
+pnpm verify
+```

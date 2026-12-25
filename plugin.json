@@ -1,0 +1,12 @@
+{
+  "name": "session-analyzer",
+  "displayName": "Session Analyzer",
+  "version": "0.1.0-alpha.1",
+  "description": "Read-only session forensics and perpetual-improvement dashboard for Antigravity: inspect tool failures, verification gaps, cache resets, and turn findings into rules, lint gates, and tests.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open Session Analyzer to inspect my recent Antigravity sessions and top failure causes",
+    "Run a session-retro review on this workspace's friction and missing verification gates",
+    "Check which recent sessions modified files without running lint or tests afterward"
+  ]
+}
