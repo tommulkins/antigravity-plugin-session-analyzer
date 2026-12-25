@@ -16,6 +16,7 @@
     "test:live": "vitest run tests/acceptance.live.test.ts",
     "verify": "pnpm lint && pnpm typecheck && pnpm build && pnpm test"
   },
+  "packageManager": "pnpm@12.16.1",
   "engines": {
     "node": ">=22.5.0"
   },
