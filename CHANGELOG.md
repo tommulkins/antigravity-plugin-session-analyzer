@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Rewrote `README.md` with a copy-pasteable Antigravity agent installation prompt, privacy/safety guarantees, and showcase visuals (`assets/social-preview.png`, `assets/sessions-view.png`, `assets/improvement-view.png`); added `homepage` and `repository` metadata to `plugin.json`.
+
 ## [0.1.0-alpha.2] - 2026-12-26
 
 ### Fixed
