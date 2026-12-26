@@ -24,8 +24,15 @@ Or run everything together:
 pnpm verify
 ```
 
+## Git, PR & Review Workflow
+
+- **Never push directly to `main`.** Every change starts from a GitHub issue and a dedicated branch created off `main` (e.g., `feat/issue-<N>-<slug>`, `fix/issue-<N>-<slug>`, `docs/issue-<N>-<slug>`).
+- **Verify and review locally first:** Before opening a PR, run `pnpm verify` (lint, typecheck, build, and tests) and complete a local code review on the diff.
+- **Open a PR linked to the issue** (e.g., `Closes #<N>`). Wait for GitHub CI checks and approval from a connected GitHub reviewer (e.g., CodeRabbit or a human reviewer) before merging to `main`.
+- **Cut releases from `main` after merge:** Only tag `vX.Y.Z` and publish a GitHub release once the release PR has been approved and merged to `main`.
+
 ## Changelog & Release Hygiene
 
 - For every user-facing feature, behavior change, or bug fix, add a concise bullet under `## [Unreleased]` (`Added`, `Changed`, `Fixed`, or `Removed`) in `CHANGELOG.md` before committing.
 - Skip `CHANGELOG.md` entries for purely internal refactors or typo-only edits that have no user-visible effect.
-- When cutting a release tag (`vX.Y.Z`), move `## [Unreleased]` items under `## [X.Y.Z] - YYYY-MM-DD`, update the comparison links at the bottom of `CHANGELOG.md`, and bump `"version"` in both `package.json` and `plugin.json` in the same commit.
+- When cutting a release (`vX.Y.Z`), move `## [Unreleased]` items under `## [X.Y.Z] - YYYY-MM-DD`, update the comparison links at the bottom of `CHANGELOG.md`, and bump `"version"` in both `package.json` and `plugin.json` in the release PR before tagging `main`.
