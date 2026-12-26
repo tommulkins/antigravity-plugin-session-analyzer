@@ -17,6 +17,17 @@ export interface SessionForDetection {
 export interface LearnCutoffs {
   readonly globalMs: number | null;
   readonly projectMs: number | null;
+  readonly lintGateMs?: number | null;
+  readonly verificationMs?: number | null;
+}
+
+function isBeforeCutoff(sessionMs: number, cutoffMs: number | null | undefined): boolean {
+  return (
+    cutoffMs !== null &&
+    cutoffMs !== undefined &&
+    Number.isFinite(sessionMs) &&
+    sessionMs < cutoffMs
+  );
 }
 
 const MAX_EVIDENCE = 6;
@@ -71,16 +82,16 @@ export function detectRecommendations(
   for (const s of sessions) {
     const p = s.parsed;
     const sessionMs = s.lastModifiedTime ? Date.parse(s.lastModifiedTime) : Number.NaN;
-    const beforeGlobalLearn =
-      learnCutoffs?.globalMs !== null &&
-      learnCutoffs?.globalMs !== undefined &&
-      Number.isFinite(sessionMs) &&
-      sessionMs < learnCutoffs.globalMs;
-    const beforeProjectLearn =
-      learnCutoffs?.projectMs !== null &&
-      learnCutoffs?.projectMs !== undefined &&
-      Number.isFinite(sessionMs) &&
-      sessionMs < learnCutoffs.projectMs;
+    const beforeGlobalLearn = isBeforeCutoff(sessionMs, learnCutoffs?.globalMs);
+    const beforeProjectLearn = isBeforeCutoff(sessionMs, learnCutoffs?.projectMs);
+    const beforeLintLearn =
+      beforeProjectLearn || isBeforeCutoff(sessionMs, learnCutoffs?.lintGateMs);
+    const beforeVerifyLearn =
+      beforeGlobalLearn ||
+      beforeProjectLearn ||
+      isBeforeCutoff(sessionMs, learnCutoffs?.verificationMs);
+    const beforeCacheLearn =
+      beforeGlobalLearn || isBeforeCutoff(sessionMs, learnCutoffs?.verificationMs);
 
     for (const f of p.failedCalls) {
       // Skip failures that occurred before /learn or a rule/AGENTS.md edit in this same session.
@@ -127,7 +138,7 @@ export function detectRecommendations(
         });
         mcpFailures.set(f.cause, entry);
       } else if (f.cause === "verify:lint_failed" || f.cause === "verify:typecheck_failed") {
-        if (addressedInProject) continue;
+        if (addressedInProject || beforeLintLearn) continue;
         lintFailCount += 1;
         pushEvidence(lintFailEvidence, {
           conversationId: s.conversationId,
@@ -163,30 +174,37 @@ export function detectRecommendations(
       });
     }
 
-    if (p.verificationStatus === "unverified") {
-      unverifiedSessionCount += 1;
-      pushEvidence(unverifiedEvidence, {
-        conversationId: s.conversationId,
-        title: s.title,
-        detail: `${p.writeCount} file write${p.writeCount === 1 ? "" : "s"} with no lint/typecheck/test run afterward`,
-      });
-    } else if (p.verificationStatus === "failed") {
-      failedVerifySessionCount += 1;
-      pushEvidence(failedVerifyEvidence, {
-        conversationId: s.conversationId,
-        title: s.title,
-        detail: `Last verification command failed after ${p.writeCount} write${p.writeCount === 1 ? "" : "s"}`,
-      });
+    if (!beforeVerifyLearn) {
+      if (p.verificationStatus === "unverified") {
+        unverifiedSessionCount += 1;
+        pushEvidence(unverifiedEvidence, {
+          conversationId: s.conversationId,
+          title: s.title,
+          detail: `${p.writeCount} file write${p.writeCount === 1 ? "" : "s"} with no lint/typecheck/test run afterward`,
+        });
+      } else if (p.verificationStatus === "failed") {
+        failedVerifySessionCount += 1;
+        pushEvidence(failedVerifyEvidence, {
+          conversationId: s.conversationId,
+          title: s.title,
+          detail: `Last verification command failed after ${p.writeCount} write${p.writeCount === 1 ? "" : "s"}`,
+        });
+      }
     }
 
-    if (p.cacheResetEvents.length > 0) {
-      cacheResetTotal += p.cacheResetEvents.length;
-      const first = p.cacheResetEvents[0];
+    const relevantResets = beforeCacheLearn
+      ? []
+      : p.cacheResetEvents.filter(
+          (ev) => p.lastGlobalLearnStepIndex === null || ev.stepIndex >= p.lastGlobalLearnStepIndex,
+        );
+    if (relevantResets.length > 0) {
+      cacheResetTotal += relevantResets.length;
+      const first = relevantResets[0];
       if (first) {
         pushEvidence(cacheResetEvidence, {
           conversationId: s.conversationId,
           title: s.title,
-          detail: `${p.cacheResetEvents.length}× (${first.kind}: ${first.summary})`,
+          detail: `${relevantResets.length}× (${first.kind}: ${first.summary})`,
         });
       }
     }

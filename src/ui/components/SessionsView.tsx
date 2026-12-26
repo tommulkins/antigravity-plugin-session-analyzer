@@ -8,7 +8,15 @@ import type {
   SessionSort,
   StepDetailPayload,
 } from "../../shared/types.js";
-import { fmtDate, fmtDur, fmtPct, fmtTokens, targetLabel, verifyBadge } from "../format.js";
+import {
+  fmtDate,
+  fmtDateFull,
+  fmtDur,
+  fmtPct,
+  fmtTokens,
+  targetLabel,
+  verifyBadge,
+} from "../format.js";
 import { Sparkline } from "./Sparkline.js";
 
 interface SessionsViewProps {
@@ -187,9 +195,13 @@ export function SessionsView(props: SessionsViewProps) {
                     onSelectSession(m.conversationId);
                   }}
                 >
-                  <div className="session-title">{m.title}</div>
+                  <div className="session-item-header">
+                    <div className="session-title">{m.title}</div>
+                    <span className="session-date" title={fmtDateFull(m.lastModifiedTime)}>
+                      {fmtDate(m.lastModifiedTime)}
+                    </span>
+                  </div>
                   <div className="session-meta">
-                    <span>{fmtDate(m.lastModifiedTime)}</span>
                     <span>{m.workspaceLabel}</span>
                     {m.failedCallCount > 0 && (
                       <span className="pill danger">{m.failedCallCount} failed</span>
@@ -227,9 +239,13 @@ export function SessionsView(props: SessionsViewProps) {
                       onSelectSession(s.conversationId);
                     }}
                   >
-                    <div className="session-title">{s.title}</div>
+                    <div className="session-item-header">
+                      <div className="session-title">{s.title}</div>
+                      <span className="session-date" title={fmtDateFull(s.lastModifiedTime)}>
+                        {fmtDate(s.lastModifiedTime)}
+                      </span>
+                    </div>
                     <div className="session-meta">
-                      <span>{fmtDate(s.lastModifiedTime)}</span>
                       <span>{s.workspaceLabel}</span>
                       <span>{s.toolCallCount} calls</span>
                       {s.failedCallCount > 0 && (
@@ -278,6 +294,16 @@ export function SessionsView(props: SessionsViewProps) {
               <div style={{ minWidth: 0 }}>
                 <h2 style={{ margin: 0, fontSize: 18 }}>{detail.title}</h2>
                 <div className="session-meta" style={{ marginTop: 4 }}>
+                  <span
+                    className="pill neutral"
+                    title={
+                      detail.startedAt && detail.lastModifiedTime
+                        ? `Started: ${fmtDateFull(detail.startedAt)} · Updated: ${fmtDateFull(detail.lastModifiedTime)}`
+                        : fmtDateFull(detail.lastModifiedTime || detail.startedAt)
+                    }
+                  >
+                    {fmtDate(detail.lastModifiedTime || detail.startedAt)}
+                  </span>
                   <span className="pill neutral">{detail.workspaceLabel}</span>
                   <span className="pill neutral">{detail.source}</span>
                   {detail.learnedInSession && (
@@ -732,6 +758,7 @@ export function SessionsView(props: SessionsViewProps) {
                     <thead>
                       <tr>
                         <th>Subagent</th>
+                        <th>Date</th>
                         <th className="num">Calls</th>
                         <th className="num">Failed</th>
                         <th className="num">Tokens (In/Out)</th>
@@ -752,6 +779,12 @@ export function SessionsView(props: SessionsViewProps) {
                             >
                               {sa.title || sa.agentName}
                             </button>
+                          </td>
+                          <td
+                            style={{ color: "var(--fg-2)", whiteSpace: "nowrap" }}
+                            title={fmtDateFull(sa.lastModifiedTime)}
+                          >
+                            {fmtDate(sa.lastModifiedTime)}
                           </td>
                           <td className="num">{sa.toolCallCount}</td>
                           <td className="num">{sa.failedCallCount}</td>

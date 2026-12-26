@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CacheResetEvent, ContextPoint } from "../../shared/types.js";
 import { fmtTokens } from "../format.js";
 
@@ -9,13 +9,64 @@ interface SparklineProps {
   readonly cacheResetEvents?: readonly CacheResetEvent[];
 }
 
+export interface SparklineLayout {
+  readonly width: number;
+  readonly padLeft: number;
+  readonly padRight: number;
+  readonly padTop: number;
+  readonly baselineY: number;
+}
+
+export function resolveHoveredIndex(
+  svgX: number,
+  svgY: number,
+  layout: SparklineLayout,
+  pointCount: number,
+): number | null {
+  if (pointCount < 2) return null;
+  const plotRight = layout.width - layout.padRight;
+  const plotW = plotRight - layout.padLeft;
+  if (plotW <= 0) return null;
+  const hitMargin = 6;
+  if (
+    svgX < layout.padLeft - hitMargin ||
+    svgX > plotRight + hitMargin ||
+    svgY < layout.padTop - hitMargin ||
+    svgY > layout.baselineY + hitMargin
+  ) {
+    return null;
+  }
+  const clamped = Math.max(layout.padLeft, Math.min(plotRight, svgX));
+  const ratio = (clamped - layout.padLeft) / plotW;
+  const idx = Math.round(ratio * (pointCount - 1));
+  return Math.max(0, Math.min(pointCount - 1, idx));
+}
+
 export function Sparkline({
   points,
   biggestJump,
   deepestReasoning,
   cacheResetEvents = [],
 }: SparklineProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState(640);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = (w: number) => {
+      const next = Math.max(240, Math.round(w));
+      setContainerWidth((prev) => (prev === next ? prev : next));
+    };
+    update(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) update(entry.contentRect.width);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   if (points.length < 2) {
     return (
@@ -26,7 +77,7 @@ export function Sparkline({
     );
   }
 
-  const width = 640;
+  const width = containerWidth;
   const height = 148;
   const padLeft = 46;
   const padRight = 14;
@@ -82,13 +133,31 @@ export function Sparkline({
   ];
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const relX = ((e.clientX - rect.left) / rect.width) * width;
-    const clamped = Math.max(padLeft, Math.min(width - padRight, relX));
-    const ratio = (clamped - padLeft) / plotW;
-    const idx = Math.round(ratio * (points.length - 1));
-    setHoveredIdx(Math.max(0, Math.min(points.length - 1, idx)));
+    const svg = e.currentTarget;
+    let svgX: number;
+    let svgY: number;
+    const ctm = typeof svg.getScreenCTM === "function" ? svg.getScreenCTM() : null;
+    if (ctm) {
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX;
+      pt.y = e.clientY;
+      const local = pt.matrixTransform(ctm.inverse());
+      svgX = local.x;
+      svgY = local.y;
+    } else {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      svgX = ((e.clientX - rect.left) / rect.width) * width;
+      svgY = ((e.clientY - rect.top) / rect.height) * height;
+    }
+    setHoveredIdx(
+      resolveHoveredIndex(
+        svgX,
+        svgY,
+        { width, padLeft, padRight, padTop, baselineY },
+        points.length,
+      ),
+    );
   };
 
   return (
@@ -112,130 +181,143 @@ export function Sparkline({
         <span style={{ color: "var(--fg-3)" }}>Hover to inspect turns</span>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        style={{ width: "100%", height: "148px", display: "block", cursor: "crosshair" }}
-        role="img"
-        aria-label="Context token growth across turns"
-        onMouseMove={handleMouseMove}
-        onMouseLeave={() => setHoveredIdx(null)}
-      >
-        {yTicks.map((t) => (
-          <g key={t.val}>
-            <line
-              x1={padLeft}
-              y1={t.y}
-              x2={width - padRight}
-              y2={t.y}
-              stroke="var(--border-2)"
-              strokeDasharray={t.val === 0 ? undefined : "3 3"}
-              strokeWidth="1"
-            />
-            <text
-              x={padLeft - 6}
-              y={t.y + 3}
-              textAnchor="end"
-              fill="var(--fg-3)"
-              fontSize="10"
-              fontFamily="var(--font-mono)"
-            >
-              {fmtTokens(t.val)}
-            </text>
-          </g>
-        ))}
-
-        {resetMarkers.map((m) => (
-          <g key={`${m.ev.stepIndex}-${m.ev.kind}`}>
-            <line
-              x1={m.x}
-              y1={padTop}
-              x2={m.x}
-              y2={baselineY}
-              stroke="var(--warn)"
-              strokeDasharray="3 3"
-              strokeWidth="1"
-              opacity="0.7"
-            />
-          </g>
-        ))}
-
-        <path d={areaPath} fill="var(--accent-bg)" opacity="0.65" />
-
-        <polyline
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth="2"
-          strokeLinejoin="round"
-          points={polyline}
-        />
-
-        {coords.map((c) => {
-          const isJump = biggestJump && c.p.stepIndex === biggestJump.stepIndex;
-          const isDeep = deepestReasoning && c.p.stepIndex === deepestReasoning.stepIndex;
-          if (!isJump && !isDeep) return null;
-          return (
-            <circle
-              key={c.p.stepIndex}
-              cx={c.x}
-              cy={c.y}
-              r="4"
-              fill={isJump ? "var(--warn)" : "var(--danger)"}
-            />
-          );
-        })}
-
-        {active && (
-          <g>
-            <line
-              x1={active.x}
-              y1={padTop}
-              x2={active.x}
-              y2={baselineY}
-              stroke="var(--fg-3)"
-              strokeWidth="1"
-            />
-            <circle
-              cx={active.x}
-              cy={active.y}
-              r="5"
-              fill="var(--accent)"
-              stroke="var(--bg-1)"
-              strokeWidth="2"
-            />
-          </g>
-        )}
-
-        <text
-          x={padLeft}
-          y={height - 5}
-          textAnchor="start"
-          fill="var(--fg-3)"
-          fontSize="10"
-          fontFamily="var(--font-mono)"
+      <div ref={containerRef} style={{ width: "100%" }}>
+        <svg
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          style={{ width: "100%", height: `${height}px`, display: "block" }}
+          role="img"
+          aria-label="Context token growth across turns"
+          onMouseMove={handleMouseMove}
+          onMouseLeave={() => setHoveredIdx(null)}
         >
-          Turn 1
-        </text>
-        <text
-          x={padLeft + plotW / 2}
-          y={height - 5}
-          textAnchor="middle"
-          fill="var(--fg-3)"
-          fontSize="10"
-          fontFamily="var(--font-mono)"
-        >
-          Turn {Math.ceil(points.length / 2)}
-        </text>
-        <text
-          x={width - padRight}
-          y={height - 5}
-          textAnchor="end"
-          fill="var(--fg-3)"
-          fontSize="10"
-          fontFamily="var(--font-mono)"
-        >
-          Turn {points.length}
-        </text>
-      </svg>
+          {yTicks.map((t) => (
+            <g key={t.val}>
+              <line
+                x1={padLeft}
+                y1={t.y}
+                x2={width - padRight}
+                y2={t.y}
+                stroke="var(--border-2)"
+                strokeDasharray={t.val === 0 ? undefined : "3 3"}
+                strokeWidth="1"
+              />
+              <text
+                x={padLeft - 6}
+                y={t.y + 3}
+                textAnchor="end"
+                fill="var(--fg-3)"
+                fontSize="10"
+                fontFamily="var(--font-mono)"
+              >
+                {fmtTokens(t.val)}
+              </text>
+            </g>
+          ))}
+
+          {resetMarkers.map((m) => (
+            <g key={`${m.ev.stepIndex}-${m.ev.kind}`}>
+              <line
+                x1={m.x}
+                y1={padTop}
+                x2={m.x}
+                y2={baselineY}
+                stroke="var(--warn)"
+                strokeDasharray="3 3"
+                strokeWidth="1"
+                opacity="0.7"
+              />
+            </g>
+          ))}
+
+          <path d={areaPath} fill="var(--accent-bg)" opacity="0.65" />
+
+          <polyline
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            points={polyline}
+          />
+
+          {coords.map((c) => {
+            const isJump = biggestJump && c.p.stepIndex === biggestJump.stepIndex;
+            const isDeep = deepestReasoning && c.p.stepIndex === deepestReasoning.stepIndex;
+            if (!isJump && !isDeep) return null;
+            return (
+              <circle
+                key={c.p.stepIndex}
+                cx={c.x}
+                cy={c.y}
+                r="4"
+                fill={isJump ? "var(--warn)" : "var(--danger)"}
+              />
+            );
+          })}
+
+          {active && (
+            <g>
+              <line
+                x1={active.x}
+                y1={padTop}
+                x2={active.x}
+                y2={baselineY}
+                stroke="var(--fg-3)"
+                strokeWidth="1"
+              />
+              <circle
+                cx={active.x}
+                cy={active.y}
+                r="5"
+                fill="var(--accent)"
+                stroke="var(--bg-1)"
+                strokeWidth="2"
+              />
+            </g>
+          )}
+
+          <rect
+            x={padLeft}
+            y={padTop}
+            width={plotW}
+            height={plotH}
+            fill="transparent"
+            style={{ cursor: "crosshair" }}
+          />
+
+          <text
+            x={padLeft}
+            y={height - 5}
+            textAnchor="start"
+            fill="var(--fg-3)"
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+          >
+            Turn 1
+          </text>
+          <text
+            x={padLeft + plotW / 2}
+            y={height - 5}
+            textAnchor="middle"
+            fill="var(--fg-3)"
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+          >
+            Turn {Math.ceil(points.length / 2)}
+          </text>
+          <text
+            x={width - padRight}
+            y={height - 5}
+            textAnchor="end"
+            fill="var(--fg-3)"
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+          >
+            Turn {points.length}
+          </text>
+        </svg>
+      </div>
 
       <div
         style={{

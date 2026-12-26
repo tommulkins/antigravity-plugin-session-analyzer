@@ -1,7 +1,7 @@
 {
   "name": "session-analyzer",
   "displayName": "Session Analyzer",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "Read-only session forensics and perpetual-improvement dashboard for Antigravity: inspect tool failures, verification gaps, cache resets, and turn findings into rules, lint gates, and tests.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

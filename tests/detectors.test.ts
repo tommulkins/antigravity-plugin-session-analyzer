@@ -192,6 +192,83 @@ describe("detectors", () => {
     expect(postCutoffCards.some((c) => c.id === "ag-read-hygiene")).toBe(true);
   });
 
+  it("suppresses pre-checkpoint verification, cache-reset, and lint-gate findings until they recur", () => {
+    const raw = jsonl([
+      {
+        type: "PLANNER_RESPONSE",
+        step_index: 0,
+        model: "gemini-4-neon-high",
+        input_tokens: 1000,
+        cache_read_tokens: 20_000,
+        tool_calls: [
+          { name: "write_file", args: { Path: "/tmp/app.ts" } },
+          { name: "run_command", args: { CommandLine: "pnpm lint" } },
+          { name: "run_command", args: { CommandLine: "pnpm lint" } },
+        ],
+      },
+      { type: "GENERIC", step_index: 1, status: "DONE", content: "ok" },
+      { type: "GENERIC", step_index: 2, status: "DONE", exit_code: 1, content: "lint err" },
+      { type: "GENERIC", step_index: 3, status: "DONE", exit_code: 1, content: "lint err" },
+      {
+        type: "PLANNER_RESPONSE",
+        step_index: 4,
+        model: "gemini-4-neon-medium",
+        input_tokens: 21_000,
+        cache_read_tokens: 0,
+      },
+      { type: "CHECKPOINT", step_index: 5 },
+    ]);
+
+    const parsed = parseTranscriptContent(raw);
+    const cutoffMs = Date.parse("2026-12-26T15:00:00Z");
+
+    // Pre-checkpoint session should be suppressed for verification_gap and lint_gate.
+    const suppressed = detectRecommendations(
+      [
+        {
+          conversationId: "c-before",
+          title: "Before fix",
+          workspaceLabel: "w",
+          lastModifiedTime: "2026-12-26T14:00:00Z",
+          parsed,
+        },
+      ],
+      null,
+      {
+        globalMs: null,
+        projectMs: null,
+        lintGateMs: cutoffMs,
+        verificationMs: cutoffMs,
+      },
+    );
+    expect(suppressed.some((c) => c.id === "verify-ended-failing")).toBe(false);
+    expect(suppressed.some((c) => c.id === "verify-cache-resets")).toBe(false);
+    expect(suppressed.some((c) => c.id === "lint-recurring-failures")).toBe(false);
+
+    // Post-checkpoint session with the same friction must reappear.
+    const recurred = detectRecommendations(
+      [
+        {
+          conversationId: "c-after",
+          title: "After fix",
+          workspaceLabel: "w",
+          lastModifiedTime: "2026-12-26T16:00:00Z",
+          parsed,
+        },
+      ],
+      null,
+      {
+        globalMs: null,
+        projectMs: null,
+        lintGateMs: cutoffMs,
+        verificationMs: cutoffMs,
+      },
+    );
+    expect(recurred.some((c) => c.id === "verify-ended-failing")).toBe(true);
+    expect(recurred.some((c) => c.id === "verify-cache-resets")).toBe(true);
+    expect(recurred.some((c) => c.id === "lint-recurring-failures")).toBe(true);
+  });
+
   it("property law: sessions with writes followed by passing verify never emit unverified-edit findings", () => {
     fc.assert(
       fc.property(

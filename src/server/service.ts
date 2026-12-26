@@ -557,8 +557,35 @@ export class SessionAnalyzerService {
         projectLearnMs = repoRuleMs;
       }
     }
+    let lintGateMs: number | null = null;
+    let verificationMs: number | null = null;
+    for (const cp of checkpoints) {
+      const cpMs = Date.parse(cp.createdAt);
+      if (!Number.isFinite(cpMs)) continue;
+      if (cp.category === "antigravity_rule" && (globalLearnMs === null || cpMs > globalLearnMs)) {
+        globalLearnMs = cpMs;
+      } else if (
+        cp.category === "project_rule" &&
+        (projectLearnMs === null || cpMs > projectLearnMs)
+      ) {
+        projectLearnMs = cpMs;
+      } else if (cp.category === "lint_gate" && (lintGateMs === null || cpMs > lintGateMs)) {
+        lintGateMs = cpMs;
+      } else if (
+        cp.category === "verification_gap" &&
+        (verificationMs === null || cpMs > verificationMs)
+      ) {
+        verificationMs = cpMs;
+      }
+    }
+
     const posture = wsPath ? inspectWorkspacePosture(wsPath) : null;
-    const learnCutoffs: LearnCutoffs = { globalMs: globalLearnMs, projectMs: projectLearnMs };
+    const learnCutoffs: LearnCutoffs = {
+      globalMs: globalLearnMs,
+      projectMs: projectLearnMs,
+      lintGateMs,
+      verificationMs,
+    };
     const recommendations = detectRecommendations(recentForDetection, posture, learnCutoffs);
 
     const topFailingTools = [...toolAgg.entries()]

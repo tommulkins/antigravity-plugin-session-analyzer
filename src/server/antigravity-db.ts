@@ -76,6 +76,12 @@ function asString(val: unknown): string {
   return typeof val === "string" ? val : "";
 }
 
+function normalizeDbTimestamp(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith("0001-")) return "";
+  return trimmed;
+}
+
 function asNumber(val: unknown): number {
   return typeof val === "number" && Number.isFinite(val) ? val : 0;
 }
@@ -133,13 +139,16 @@ export function readConversationSummaries(paths: AntigravityPaths): readonly Ses
       const { label } = deriveWorkspaceLabel(uris);
       const rawSource = asString(row.source);
       const parentId = asString(row.parent_conversation_id) || parentMap.get(conversationId) || "";
+      const lastUserInputTime = normalizeDbTimestamp(asString(row.last_user_input_time));
+      const lastModifiedTime =
+        normalizeDbTimestamp(asString(row.last_modified_time)) || lastUserInputTime;
 
       out.push({
         conversationId,
         title: asString(row.title) || "(untitled)",
         preview: asString(row.preview),
         stepCount: asNumber(row.step_count),
-        lastModifiedTime: asString(row.last_modified_time),
+        lastModifiedTime,
         workspaceUris: uris,
         workspaceLabel: label,
         status: asString(row.status),
@@ -148,7 +157,7 @@ export function readConversationSummaries(paths: AntigravityPaths): readonly Ses
         agentName: asString(row.agent_name),
         parentConversationId: parentId,
         nestingDepth: asNumber(row.nesting_depth),
-        lastUserInputTime: asString(row.last_user_input_time),
+        lastUserInputTime,
       });
     }
     return out;
